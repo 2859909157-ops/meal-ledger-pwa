@@ -161,11 +161,11 @@
 
     <section class="hero" aria-labelledby="title">
       <div><div class="eyebrow">WORKDAY MEAL LEDGER</div><h1 id="title">吃得清楚，账也清楚。</h1><p id="todayLine">记录单位里的早、中、晚餐，按工作周查看支出。</p></div>
-      <div class="settle-pill"><div class="label">每周自动结算</div><div class="time">周五 · 18:00</div><div class="hint" id="settleHint">按周一至周五汇总 · 页面打开时自动执行</div></div>
+      <div class="settle-pill"><div class="label">每周自动结算</div><div class="time">周五 · 18:00</div><div class="hint" id="settleHint">按周六至周五汇总 · 页面打开时自动执行</div></div>
     </section>
 
     <section class="stats" aria-label="本周统计">
-      <div class="stat"><div class="stat-label">本周餐费</div><div class="stat-value" id="statTotal">¥0.00</div><div class="stat-foot" id="statRange">周一至周五</div></div>
+      <div class="stat"><div class="stat-label">本周餐费</div><div class="stat-value" id="statTotal">¥0.00</div><div class="stat-foot" id="statRange">周六至周五</div></div>
       <div class="stat"><div class="stat-label">早餐</div><div class="stat-value" id="statBreakfast">¥0.00</div><div class="stat-foot" id="countBreakfast">0 餐</div></div>
       <div class="stat"><div class="stat-label">午餐</div><div class="stat-value" id="statLunch">¥0.00</div><div class="stat-foot" id="countLunch">0 餐</div></div>
       <div class="stat"><div class="stat-label">晚餐</div><div class="stat-value" id="statDinner">¥0.00</div><div class="stat-foot" id="countDinner">0 餐</div></div>
@@ -222,12 +222,14 @@
         { id: 'dinner', name: '晚餐', time: '17:00 – 20:00', icon: '🌙' }
       ];
       const DAY_NAMES = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+      const PERIOD_DAY_NAMES = ['周六', '周日', '周一', '周二', '周三', '周四', '周五'];
       const $ = id => document.getElementById(id);
       const dateKey = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
       const fromKey = key => { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d, 12); };
-      const startOfWeek = date => { const d = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 12); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d; };
+      const startOfWeek = date => { const d = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 12); d.setDate(d.getDate() - ((d.getDay() + 1) % 7)); return d; };
+      const startOfCalendarWeek = date => { const d = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 12); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d; };
       const addDays = (date, days) => { const d = new Date(date); d.setDate(d.getDate() + days); return d; };
-      const weekEnd = start => addDays(start, 4);
+      const weekEnd = start => addDays(start, 6);
       const money = value => `¥${Number(value || 0).toFixed(2)}`;
       const shortDate = date => `${date.getMonth() + 1}月${date.getDate()}日`;
       const clone = value => JSON.parse(JSON.stringify(value));
@@ -287,6 +289,7 @@
           });
           if (saved && saved.state && Number(saved.savedAt) > Number(state.localSavedAt || 0)) {
             state = saved.state;
+            migrateLegacyWeekArchives();
             try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) { /* IndexedDB remains available. */ }
             return true;
           }
@@ -301,7 +304,7 @@
         const archive = state.settlements[weekStartKey];
         const start = fromKey(weekStartKey);
         const dates = {};
-        for (let i = 0; i < 5; i++) {
+        for (let i = 0; i < 7; i++) {
           const key = dateKey(addDays(start, i));
           dates[key] = recordFor(key, archive);
         }
@@ -323,17 +326,47 @@
         }
         return result;
       }
+      function migrateLegacyWeekArchives() {
+        let changed = false;
+        for (const [oldKey, oldArchive] of Object.entries(state.settlements)) {
+          const oldStart = fromKey(oldKey);
+          if (oldStart.getDay() !== 1) continue;
+          const newStart = addDays(oldStart, -2);
+          const newKey = dateKey(newStart);
+          const oldDates = oldArchive.dates || {};
+          const dates = {};
+          for (let i = 0; i < 7; i++) {
+            const key = dateKey(addDays(newStart, i));
+            dates[key] = clone(oldDates[key] || state.records[key] || blankDay());
+          }
+          const week = { start: newStart, end: weekEnd(newStart), dates, archive: null };
+          if (!state.settlements[newKey]) {
+            state.settlements[newKey] = {
+              ...oldArchive,
+              weekStart: newKey,
+              weekEnd: dateKey(week.end),
+              dueAt: `${dateKey(week.end)}T18:00`,
+              dates,
+              totals: summarize(week)
+            };
+          }
+          delete state.settlements[oldKey];
+          changed = true;
+        }
+        if (changed) persist();
+        return changed;
+      }
       function settleWeek(startKey, now = new Date()) {
         if (state.settlements[startKey]) return false;
         const start = fromKey(startKey);
         const dates = {};
-        for (let i = 0; i < 5; i++) {
+        for (let i = 0; i < 7; i++) {
           const key = dateKey(addDays(start, i));
           dates[key] = clone(state.records[key] || blankDay());
         }
         const week = { start, end: weekEnd(start), dates, archive: null };
         const totals = summarize(week);
-        state.settlements[startKey] = { weekStart: startKey, weekEnd: dateKey(weekEnd(start)), settledAt: now.toISOString(), dueAt: `${dateKey(addDays(start, 4))}T18:00`, dates, totals };
+        state.settlements[startKey] = { weekStart: startKey, weekEnd: dateKey(weekEnd(start)), settledAt: now.toISOString(), dueAt: `${dateKey(weekEnd(start))}T18:00`, dates, totals };
         persist();
         return true;
       }
@@ -343,7 +376,7 @@
         let changed = false;
         for (let week = new Date(first); week <= current; week = addDays(week, 7)) {
           const startKey = dateKey(week);
-          const deadline = addDays(week, 4);
+          const deadline = weekEnd(week);
           deadline.setHours(18, 0, 0, 0);
           if (deadline <= now && !state.settlements[startKey]) changed = settleWeek(startKey, now) || changed;
         }
@@ -380,7 +413,7 @@
       function renderCalendar() {
         $('monthName').textContent = `${displayedMonth.getFullYear()}年${displayedMonth.getMonth() + 1}月`;
         const firstOfMonth = new Date(displayedMonth.getFullYear(), displayedMonth.getMonth(), 1, 12);
-        const gridStart = startOfWeek(firstOfMonth);
+        const gridStart = startOfCalendarWeek(firstOfMonth);
         const today = dateKey(new Date());
         let html = DAY_NAMES.map(name => `<div class="weekday">${name.slice(1)}</div>`).join('');
         for (let i = 0; i < 42; i++) {
@@ -409,14 +442,14 @@
           ? `结算时间：${new Date(week.archive.settledAt).toLocaleString('zh-CN', { hour12: false })} · 存档明细不可修改。`
           : '页面打开时，周五 18:00 自动保存；如关闭，会在下次打开时补结算。';
         const rows = [];
-        for (let i = 0; i < 5; i++) {
+        for (let i = 0; i < 7; i++) {
           const date = addDays(week.start, i); const key = dateKey(date); const day = week.dates[key];
           const mealCells = MEALS.map(meal => {
             const item = day[meal.id] || {};
             return `<td class="meal-mark ${item.ate ? 'yes' : ''}">${item.ate ? money(item.amount) : '—'}</td>`;
           }).join('');
           const dayTotal = MEALS.reduce((sum, meal) => sum + (day[meal.id] && day[meal.id].ate ? Number(day[meal.id].amount || 0) : 0), 0);
-          rows.push(`<tr><td><button type="button" class="day-link" data-open-date="${key}">${DAY_NAMES[i]} ${date.getMonth() + 1}/${date.getDate()}</button></td>${mealCells}<td class="money">${money(dayTotal)}</td></tr>`);
+          rows.push(`<tr><td><button type="button" class="day-link" data-open-date="${key}">${PERIOD_DAY_NAMES[i]} ${date.getMonth() + 1}/${date.getDate()}</button></td>${mealCells}<td class="money">${money(dayTotal)}</td></tr>`);
         }
         $('weekTableWrap').innerHTML = `<table class="week-table"><thead><tr><th>日期</th><th>早</th><th>中</th><th>晚</th><th style="text-align:right">合计</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
         $('statTotal').textContent = money(totals.total);
@@ -483,7 +516,7 @@
           try {
             const candidate = JSON.parse(reader.result);
             if (!candidate || !candidate.records || !candidate.settlements || !candidate.createdAt) throw new Error('invalid');
-            state = candidate; persist(); settleDueWeeks(); renderAll(); notify('备份已导入');
+            state = candidate; migrateLegacyWeekArchives(); persist(); settleDueWeeks(); renderAll(); notify('备份已导入');
           } catch (_) { notify('文件格式不正确，未能导入'); }
           $('importFile').value = '';
         };
@@ -504,7 +537,7 @@
           if (!confirm('撤销这一周的结算吗？原始明细会恢复可编辑，之后可以重新结算。')) return;
           delete state.settlements[selectedWeek]; persist(); renderAll(); notify('已撤销结算，明细可重新编辑'); return;
         }
-        const start = fromKey(selectedWeek); const deadline = addDays(start, 4); deadline.setHours(18, 0, 0, 0);
+        const start = fromKey(selectedWeek); const deadline = weekEnd(start); deadline.setHours(18, 0, 0, 0);
         if (deadline > new Date()) { if (!confirm('现在提前结算这一周吗？结算后，这周的明细会锁定存档。')) return; }
         const didSettle = settleWeek(selectedWeek);
         if (didSettle) { renderAll(); notify('本周明细与总账已结算存档'); }
@@ -513,8 +546,10 @@
       $('importBtn').addEventListener('click', () => $('importFile').click());
       $('importFile').addEventListener('change', e => importData(e.target.files[0]));
 
+      migrateLegacyWeekArchives();
       renderAll();
       restoreFromLocalBackup().then(restored => {
+        migrateLegacyWeekArchives();
         const autoSettled = settleDueWeeks();
         if (restored) {
           renderAll(); notify('已从本机备用副本恢复记录');
