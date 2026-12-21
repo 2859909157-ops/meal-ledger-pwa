@@ -1,4 +1,4 @@
-const CACHE_NAME = 'meal-ledger-shell-v2';
+const CACHE_NAME = 'meal-ledger-shell-v3';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon.svg', './apple-touch-icon.png'];
 
 self.addEventListener('install', event => {
