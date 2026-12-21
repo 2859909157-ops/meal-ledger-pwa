@@ -1,0 +1,536 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f7f2">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="餐费账本">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
+  <title>单位餐费账本</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #23352d;
+      --muted: #77857d;
+      --line: #e5ebe6;
+      --paper: #ffffff;
+      --wash: #f4f7f2;
+      --green: #28674e;
+      --green-dark: #1d503b;
+      --green-soft: #e9f3ec;
+      --orange: #ad6b31;
+      --orange-soft: #fff3e7;
+      --red: #b34f45;
+      --shadow: 0 12px 38px rgba(38, 66, 50, .07);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--wash); color: var(--ink); }
+    button, input, textarea { font: inherit; }
+    button { cursor: pointer; }
+    .shell { width: min(1120px, calc(100% - 36px)); margin: 0 auto; padding: 28px 0 46px; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-bottom: 28px; }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-mark { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 14px; color: white; background: var(--green); font-size: 21px; font-weight: 800; box-shadow: 0 6px 16px #28674e33; }
+    .brand-name { font-size: 16px; font-weight: 750; letter-spacing: .02em; }
+    .brand-caption { color: var(--muted); font-size: 12px; margin-top: 2px; }
+    .top-actions { display: flex; gap: 9px; align-items: center; }
+    .button { border: 1px solid var(--line); color: var(--ink); background: white; padding: 9px 13px; border-radius: 10px; font-weight: 650; transition: .16s ease; }
+    .button:hover { border-color: #b9cbbd; transform: translateY(-1px); }
+    .button.primary { background: var(--green); color: white; border-color: var(--green); }
+    .button.primary:hover { background: var(--green-dark); }
+    .button.subtle { background: transparent; }
+    .button.danger { color: var(--red); }
+    .hero { border-radius: 23px; padding: 27px 30px; background: linear-gradient(115deg, #1e513b 0%, #327858 63%, #478766 100%); color: white; display: flex; align-items: center; justify-content: space-between; gap: 24px; box-shadow: var(--shadow); overflow: hidden; position: relative; }
+    .hero:after { content: ""; position: absolute; width: 270px; height: 270px; border: 1px solid #ffffff18; border-radius: 50%; right: -58px; top: -144px; box-shadow: 0 0 0 35px #ffffff08, 0 0 0 74px #ffffff06; }
+    .eyebrow { font-size: 12px; text-transform: uppercase; letter-spacing: .12em; color: #c8e2d0; font-weight: 700; margin-bottom: 8px; }
+    h1 { margin: 0; font-size: clamp(25px, 4vw, 34px); letter-spacing: -.035em; }
+    .hero p { margin: 9px 0 0; color: #d7e8dc; font-size: 14px; }
+    .settle-pill { z-index: 1; flex: 0 0 auto; padding: 13px 16px; border: 1px solid #ffffff2b; border-radius: 14px; background: #ffffff12; min-width: 203px; }
+    .settle-pill .label { color: #c8e2d0; font-size: 12px; }
+    .settle-pill .time { font-size: 17px; font-weight: 750; margin-top: 4px; }
+    .settle-pill .hint { color: #d7e8dc; font-size: 11px; margin-top: 4px; }
+    .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 13px; margin: 17px 0 22px; }
+    .stat { background: var(--paper); border: 1px solid var(--line); border-radius: 15px; padding: 17px 18px; }
+    .stat-label { color: var(--muted); font-size: 12px; font-weight: 600; }
+    .stat-value { font-size: 24px; line-height: 1.25; font-weight: 760; margin-top: 5px; letter-spacing: -.03em; }
+    .stat-foot { color: var(--muted); font-size: 11px; margin-top: 4px; }
+    .layout { display: grid; grid-template-columns: minmax(0, 1.02fr) minmax(360px, .98fr); gap: 17px; align-items: start; }
+    .stack { display: grid; gap: 17px; }
+    .panel { background: var(--paper); border: 1px solid var(--line); border-radius: 17px; padding: 20px; box-shadow: 0 4px 18px rgba(38, 66, 50, .025); }
+    .panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; margin-bottom: 17px; }
+    .panel h2 { font-size: 16px; margin: 0; letter-spacing: -.01em; }
+    .panel-sub { color: var(--muted); font-size: 12px; margin-top: 5px; line-height: 1.45; }
+    .date-select { border: 1px solid var(--line); background: #fbfcfa; color: var(--ink); padding: 8px 10px; border-radius: 9px; font-weight: 650; }
+    .meal-list { display: grid; gap: 9px; }
+    .meal-row { display: grid; grid-template-columns: 39px minmax(80px, 1fr) 80px minmax(110px, .8fr); gap: 11px; align-items: center; border: 1px solid var(--line); border-radius: 12px; padding: 11px 12px; }
+    .meal-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px; background: #f1f5f0; font-size: 17px; }
+    .meal-name { font-weight: 700; font-size: 13px; }
+    .meal-time { color: var(--muted); font-size: 11px; margin-top: 2px; }
+    .check-wrap { display: flex; align-items: center; gap: 7px; color: #56655c; font-size: 12px; white-space: nowrap; }
+    input[type="checkbox"] { accent-color: var(--green); width: 16px; height: 16px; margin: 0; }
+    .amount-wrap { position: relative; }
+    .amount-wrap span { position: absolute; top: 50%; transform: translateY(-50%); left: 10px; color: var(--muted); font-size: 12px; }
+    .amount { width: 100%; min-width: 0; padding: 9px 9px 9px 23px; border: 1px solid var(--line); border-radius: 8px; outline: none; background: white; }
+    .amount:focus, textarea:focus, input:focus-visible { border-color: #71a587; box-shadow: 0 0 0 3px #cce5d455; }
+    .amount:disabled { background: #f6f7f5; color: #9aa49d; }
+    .memo-label { display: block; color: #65736a; font-size: 12px; font-weight: 650; margin: 15px 0 7px; }
+    textarea { resize: vertical; min-height: 66px; width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 10px 11px; outline: none; }
+    .editor-footer { display: flex; justify-content: space-between; gap: 10px; margin-top: 14px; align-items: center; }
+    .lock-note { display: none; color: var(--orange); background: var(--orange-soft); border-radius: 9px; font-size: 12px; padding: 9px 10px; margin-bottom: 12px; }
+    .lock-note.show { display: block; }
+    .calendar-head { align-items: center; }
+    .month-control { display: flex; gap: 4px; align-items: center; }
+    .icon-button { border: 0; background: transparent; width: 31px; height: 31px; border-radius: 8px; color: #65736a; font-size: 19px; }
+    .icon-button:hover { background: #f1f5f0; }
+    .month-name { min-width: 93px; text-align: center; font-size: 13px; font-weight: 700; }
+    .calendar { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+    .weekday { text-align: center; color: #9aa49d; font-size: 10px; padding: 0 0 5px; }
+    .day { border: 1px solid transparent; background: transparent; border-radius: 9px; min-height: 46px; position: relative; padding: 5px 2px 4px; color: #536158; font-size: 12px; }
+    .day:hover { background: #f2f6f2; }
+    .day.outside { color: #c4cbc6; }
+    .day.today:before { content: ""; width: 3px; height: 3px; background: #5f9a73; border-radius: 50%; position: absolute; top: 5px; right: 7px; }
+    .day.selected { color: white; background: var(--green); font-weight: 750; }
+    .day.has-record:after { content: ""; position: absolute; bottom: 5px; left: calc(50% - 2px); width: 4px; height: 4px; background: #76ab86; border-radius: 50%; }
+    .day.selected.has-record:after { background: white; }
+    .calendar-legend { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 11px; margin-top: 9px; }
+    .legend-dot { width: 5px; height: 5px; background: #76ab86; border-radius: 50%; }
+    .week-head { align-items: center; margin-bottom: 14px; }
+    .week-nav { display: flex; align-items: center; gap: 5px; }
+    .week-range { min-width: 142px; text-align: center; font-size: 12px; font-weight: 700; }
+    .week-meta { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; padding: 14px; border-radius: 12px; background: #f6f8f5; margin-bottom: 13px; }
+    .week-total-label { color: var(--muted); font-size: 11px; }
+    .week-total { font-size: 24px; letter-spacing: -.03em; font-weight: 780; margin-top: 2px; }
+    .status { border-radius: 999px; padding: 6px 9px; color: var(--green); background: var(--green-soft); font-size: 11px; font-weight: 700; }
+    .status.pending { color: #8b6c33; background: #fbf3df; }
+    .week-table { width: 100%; border-collapse: collapse; }
+    .week-table th { text-align: left; color: #8a968e; font-size: 10px; font-weight: 650; padding: 0 7px 8px; }
+    .week-table td { border-top: 1px solid #edf0ed; padding: 10px 7px; font-size: 12px; }
+    .week-table td:first-child { padding-left: 2px; }
+    .week-table .day-link { border: 0; color: var(--ink); background: transparent; font-weight: 700; padding: 0; text-align: left; }
+    .week-table .day-link:hover { color: var(--green); text-decoration: underline; }
+    .meal-mark { color: #9aa49d; }
+    .meal-mark.yes { color: var(--green); font-weight: 700; }
+    .week-table .money { text-align: right; font-weight: 700; white-space: nowrap; }
+    .week-footer { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 14px; }
+    .week-note { color: var(--muted); font-size: 11px; line-height: 1.4; }
+    .empty { color: var(--muted); font-size: 12px; text-align: center; padding: 18px 5px; }
+    .toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 12px); opacity: 0; pointer-events: none; background: #20382b; color: white; padding: 11px 15px; border-radius: 10px; box-shadow: var(--shadow); font-size: 13px; transition: .2s ease; z-index: 20; }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+    .footer { text-align: center; color: #98a39b; font-size: 11px; margin-top: 22px; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+    @media (max-width: 850px) { .layout { grid-template-columns: 1fr; } .stats { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 560px) {
+      .shell { width: min(100% - 22px, 520px); padding-top: 15px; }
+      .topbar { margin-bottom: 17px; }
+      .top-actions .button { padding: 8px 9px; font-size: 11px; }
+      .hero { padding: 21px 19px; align-items: flex-start; flex-direction: column; gap: 17px; }
+      .settle-pill { width: 100%; min-width: 0; }
+      .stats { gap: 8px; margin: 10px 0 13px; }
+      .stat { padding: 12px; border-radius: 12px; }
+      .stat-value { font-size: 19px; }
+      .panel { padding: 15px; border-radius: 14px; }
+      .meal-row { grid-template-columns: 34px 1fr 72px; gap: 8px; padding: 9px; }
+      .meal-icon { width: 32px; height: 32px; }
+      .check-wrap { grid-column: 2; grid-row: 2; }
+      .amount-wrap { grid-column: 3; grid-row: 1 / span 2; }
+      .week-range { min-width: 122px; font-size: 11px; }
+      .week-table th, .week-table td { padding-left: 4px; padding-right: 4px; }
+      .week-table td { font-size: 11px; }
+      .week-footer { align-items: flex-start; flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">食</div>
+        <div><div class="brand-name">单位餐费账本</div><div class="brand-caption">简单记录每一餐，周五准时结算</div></div>
+      </div>
+      <div class="top-actions">
+        <button class="button" id="exportBtn" type="button">导出备份</button>
+        <button class="button" id="importBtn" type="button">导入备份</button>
+        <input class="sr-only" id="importFile" type="file" accept="application/json,.json">
+      </div>
+    </header>
+
+    <section class="hero" aria-labelledby="title">
+      <div><div class="eyebrow">WORKDAY MEAL LEDGER</div><h1 id="title">吃得清楚，账也清楚。</h1><p id="todayLine">记录单位里的早、中、晚餐，按工作周查看支出。</p></div>
+      <div class="settle-pill"><div class="label">每周自动结算</div><div class="time">周五 · 18:00</div><div class="hint" id="settleHint">按周一至周五汇总 · 页面打开时自动执行</div></div>
+    </section>
+
+    <section class="stats" aria-label="本周统计">
+      <div class="stat"><div class="stat-label">本周餐费</div><div class="stat-value" id="statTotal">¥0.00</div><div class="stat-foot" id="statRange">周一至周五</div></div>
+      <div class="stat"><div class="stat-label">早餐</div><div class="stat-value" id="statBreakfast">¥0.00</div><div class="stat-foot" id="countBreakfast">0 餐</div></div>
+      <div class="stat"><div class="stat-label">午餐</div><div class="stat-value" id="statLunch">¥0.00</div><div class="stat-foot" id="countLunch">0 餐</div></div>
+      <div class="stat"><div class="stat-label">晚餐</div><div class="stat-value" id="statDinner">¥0.00</div><div class="stat-foot" id="countDinner">0 餐</div></div>
+    </section>
+
+    <div class="layout">
+      <div class="stack">
+        <section class="panel" aria-labelledby="recordTitle">
+          <div class="panel-head">
+            <div><h2 id="recordTitle">记录一日三餐</h2><div class="panel-sub">选中日期后，勾选在单位吃过的餐并填写金额。</div></div>
+            <input class="date-select" type="date" id="recordDate" aria-label="记录日期">
+          </div>
+          <div class="lock-note" id="lockNote">这周已经结算并存档。如需调整，请先在周账区撤销结算。</div>
+          <div class="meal-list" id="mealList"></div>
+          <label class="memo-label" for="dayMemo">当天备注（可选）</label>
+          <textarea id="dayMemo" maxlength="300" placeholder="例如：加班，晚餐在单位食堂"></textarea>
+          <div class="editor-footer"><button class="button subtle danger" id="clearDayBtn" type="button">清空当天</button><button class="button primary" id="saveDayBtn" type="button">保存记录</button></div>
+        </section>
+
+        <section class="panel" aria-labelledby="calendarTitle">
+          <div class="panel-head calendar-head">
+            <div><h2 id="calendarTitle">按日历查询</h2><div class="panel-sub">点选任意日期，查看或编辑当天记录。</div></div>
+            <div class="month-control"><button class="icon-button" id="prevMonth" type="button" aria-label="上个月">‹</button><span class="month-name" id="monthName"></span><button class="icon-button" id="nextMonth" type="button" aria-label="下个月">›</button></div>
+          </div>
+          <div class="calendar" id="calendar"></div>
+          <div class="calendar-legend"><span class="legend-dot"></span>有餐费记录</div>
+        </section>
+      </div>
+
+      <section class="panel" aria-labelledby="weekTitle">
+        <div class="panel-head week-head">
+          <div><h2 id="weekTitle">每周账单</h2><div class="panel-sub">按日期保存明细，并汇总一周总账。</div></div>
+          <div class="week-nav"><button class="icon-button" id="prevWeek" type="button" aria-label="上一周">‹</button><div class="week-range" id="weekRange"></div><button class="icon-button" id="nextWeek" type="button" aria-label="下一周">›</button></div>
+        </div>
+        <div class="week-meta">
+          <div><div class="week-total-label">本周合计</div><div class="week-total" id="weekTotal">¥0.00</div></div>
+          <span class="status pending" id="weekStatus">尚未结算</span>
+        </div>
+        <div id="weekTableWrap"></div>
+        <div class="week-footer"><div class="week-note" id="weekNote">系统会在周五 18:00 自动保存本周快照。</div><button class="button primary" id="settleBtn" type="button">立即结算本周</button></div>
+      </section>
+    </div>
+    <div class="footer">数据保存在这台设备上；建议定期把备份保存到“文件”。</div>
+  </main>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (() => {
+      'use strict';
+      const STORAGE_KEY = 'work-meal-ledger-v1';
+      const MEALS = [
+        { id: 'breakfast', name: '早餐', time: '07:00 – 09:00', icon: '☀️' },
+        { id: 'lunch', name: '午餐', time: '11:00 – 13:30', icon: '🍲' },
+        { id: 'dinner', name: '晚餐', time: '17:00 – 20:00', icon: '🌙' }
+      ];
+      const DAY_NAMES = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+      const $ = id => document.getElementById(id);
+      const dateKey = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+      const fromKey = key => { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d, 12); };
+      const startOfWeek = date => { const d = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 12); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d; };
+      const addDays = (date, days) => { const d = new Date(date); d.setDate(d.getDate() + days); return d; };
+      const weekEnd = start => addDays(start, 4);
+      const money = value => `¥${Number(value || 0).toFixed(2)}`;
+      const shortDate = date => `${date.getMonth() + 1}月${date.getDate()}日`;
+      const clone = value => JSON.parse(JSON.stringify(value));
+
+      function blankDay() {
+        return { breakfast: { ate: false, amount: 0 }, lunch: { ate: false, amount: 0 }, dinner: { ate: false, amount: 0 }, memo: '' };
+      }
+      function loadState() {
+        try {
+          const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY));
+          if (parsed && parsed.records && parsed.settlements && parsed.createdAt) return parsed;
+        } catch (_) { /* Start with a clean ledger if browser data is unreadable. */ }
+        return { version: 1, createdAt: dateKey(startOfWeek(new Date())), records: {}, settlements: {} };
+      }
+      let state = loadState();
+      let selectedDate = dateKey(new Date());
+      let selectedWeek = dateKey(startOfWeek(new Date()));
+      let displayedMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1, 12);
+      let toastTimer;
+
+      const BACKUP_DB = 'work-meal-ledger-local-backup';
+      let backupDbPromise = null;
+      function openBackupDb() {
+        if (!('indexedDB' in window)) return Promise.reject(new Error('IndexedDB unavailable'));
+        if (backupDbPromise) return backupDbPromise;
+        backupDbPromise = new Promise((resolve, reject) => {
+          const request = indexedDB.open(BACKUP_DB, 1);
+          request.onupgradeneeded = () => {
+            const db = request.result;
+            if (!db.objectStoreNames.contains('snapshots')) db.createObjectStore('snapshots', { keyPath: 'id' });
+          };
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error || new Error('Could not open local backup'));
+        });
+        return backupDbPromise;
+      }
+      function persist() {
+        state.localSavedAt = Date.now();
+        const snapshot = clone(state);
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot)); } catch (_) { /* Keep trying the second local copy. */ }
+        openBackupDb().then(db => new Promise((resolve, reject) => {
+          const transaction = db.transaction('snapshots', 'readwrite');
+          transaction.objectStore('snapshots').put({ id: 'latest', savedAt: snapshot.localSavedAt, state: snapshot });
+          transaction.oncomplete = resolve;
+          transaction.onerror = () => reject(transaction.error);
+          transaction.onabort = () => reject(transaction.error || new Error('Local backup aborted'));
+        })).catch(() => {});
+      }
+      async function restoreFromLocalBackup() {
+        try {
+          const db = await openBackupDb();
+          const saved = await new Promise((resolve, reject) => {
+            const transaction = db.transaction('snapshots', 'readonly');
+            const request = transaction.objectStore('snapshots').get('latest');
+            request.onsuccess = () => resolve(request.result || null);
+            request.onerror = () => reject(request.error);
+          });
+          if (saved && saved.state && Number(saved.savedAt) > Number(state.localSavedAt || 0)) {
+            state = saved.state;
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) { /* IndexedDB remains available. */ }
+            return true;
+          }
+        } catch (_) { /* IndexedDB is a second local copy; the primary copy can still be used. */ }
+        return false;
+      }
+      function recordFor(key, archivedWeek) {
+        if (archivedWeek) return archivedWeek.dates[key] || blankDay();
+        return state.records[key] || blankDay();
+      }
+      function getWeek(weekStartKey) {
+        const archive = state.settlements[weekStartKey];
+        const start = fromKey(weekStartKey);
+        const dates = {};
+        for (let i = 0; i < 5; i++) {
+          const key = dateKey(addDays(start, i));
+          dates[key] = recordFor(key, archive);
+        }
+        return { start, end: weekEnd(start), dates, archive };
+      }
+      function summarize(week) {
+        const result = { breakfast: 0, lunch: 0, dinner: 0, breakfastCount: 0, lunchCount: 0, dinnerCount: 0, total: 0, meals: 0 };
+        for (const day of Object.values(week.dates)) {
+          for (const meal of MEALS) {
+            const item = day[meal.id] || {};
+            if (item.ate) {
+              const amount = Math.max(0, Number(item.amount) || 0);
+              result[meal.id] += amount;
+              result[`${meal.id}Count`]++;
+              result.total += amount;
+              result.meals++;
+            }
+          }
+        }
+        return result;
+      }
+      function settleWeek(startKey, now = new Date()) {
+        if (state.settlements[startKey]) return false;
+        const start = fromKey(startKey);
+        const dates = {};
+        for (let i = 0; i < 5; i++) {
+          const key = dateKey(addDays(start, i));
+          dates[key] = clone(state.records[key] || blankDay());
+        }
+        const week = { start, end: weekEnd(start), dates, archive: null };
+        const totals = summarize(week);
+        state.settlements[startKey] = { weekStart: startKey, weekEnd: dateKey(weekEnd(start)), settledAt: now.toISOString(), dueAt: `${dateKey(addDays(start, 4))}T18:00`, dates, totals };
+        persist();
+        return true;
+      }
+      function settleDueWeeks(now = new Date()) {
+        const first = startOfWeek(fromKey(state.createdAt));
+        const current = startOfWeek(now);
+        let changed = false;
+        for (let week = new Date(first); week <= current; week = addDays(week, 7)) {
+          const startKey = dateKey(week);
+          const deadline = addDays(week, 4);
+          deadline.setHours(18, 0, 0, 0);
+          if (deadline <= now && !state.settlements[startKey]) changed = settleWeek(startKey, now) || changed;
+        }
+        return changed;
+      }
+      function formatRange(start, end) { return `${shortDate(start)} – ${shortDate(end)}`; }
+      function notify(message) {
+        const toast = $('toast'); toast.textContent = message; toast.classList.add('show');
+        clearTimeout(toastTimer); toastTimer = setTimeout(() => toast.classList.remove('show'), 2300);
+      }
+      function hasData(day) { return Boolean(day.memo || MEALS.some(m => day[m.id] && day[m.id].ate)); }
+      function escapeHTML(value) { return String(value).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])); }
+
+      function renderEditor() {
+        $('recordDate').value = selectedDate;
+        const archive = state.settlements[dateKey(startOfWeek(fromKey(selectedDate)))];
+        const day = recordFor(selectedDate, archive);
+        $('mealList').innerHTML = MEALS.map(meal => {
+          const item = day[meal.id] || { ate: false, amount: 0 };
+          return `<div class="meal-row">
+            <div class="meal-icon" aria-hidden="true">${meal.icon}</div>
+            <div><div class="meal-name">${meal.name}</div><div class="meal-time">${meal.time}</div></div>
+            <label class="check-wrap"><input type="checkbox" data-meal="${meal.id}" ${item.ate ? 'checked' : ''} ${archive ? 'disabled' : ''}><span>吃了</span></label>
+            <label class="amount-wrap"><span>¥</span><input class="amount" data-amount="${meal.id}" type="number" min="0" step="0.01" inputmode="decimal" placeholder="金额" value="${item.ate ? Number(item.amount || 0) : ''}" ${archive ? 'disabled' : ''}></label>
+          </div>`;
+        }).join('');
+        $('dayMemo').value = day.memo || '';
+        $('dayMemo').disabled = Boolean(archive);
+        $('saveDayBtn').disabled = Boolean(archive);
+        $('clearDayBtn').disabled = Boolean(archive);
+        $('lockNote').classList.toggle('show', Boolean(archive));
+        $('saveDayBtn').textContent = archive ? '已结算存档' : '保存记录';
+      }
+      function renderCalendar() {
+        $('monthName').textContent = `${displayedMonth.getFullYear()}年${displayedMonth.getMonth() + 1}月`;
+        const firstOfMonth = new Date(displayedMonth.getFullYear(), displayedMonth.getMonth(), 1, 12);
+        const gridStart = startOfWeek(firstOfMonth);
+        const today = dateKey(new Date());
+        let html = DAY_NAMES.map(name => `<div class="weekday">${name.slice(1)}</div>`).join('');
+        for (let i = 0; i < 42; i++) {
+          const date = addDays(gridStart, i);
+          const key = dateKey(date);
+          const record = state.records[key];
+          const archived = state.settlements[dateKey(startOfWeek(date))];
+          const dayData = recordFor(key, archived);
+          const outside = date.getMonth() !== displayedMonth.getMonth();
+          html += `<button type="button" class="day ${outside ? 'outside ' : ''}${key === selectedDate ? 'selected ' : ''}${key === today ? 'today ' : ''}${hasData(dayData) ? 'has-record' : ''}" data-date="${key}" aria-label="${key}${hasData(dayData) ? '，有记录' : ''}">${date.getDate()}</button>`;
+        }
+        $('calendar').innerHTML = html;
+      }
+      function renderWeek() {
+        const week = getWeek(selectedWeek);
+        const totals = week.archive && week.archive.totals ? week.archive.totals : summarize(week);
+        $('weekRange').textContent = formatRange(week.start, week.end);
+        $('weekTotal').textContent = money(totals.total);
+        $('weekStatus').textContent = week.archive ? '已结算存档' : '尚未结算';
+        $('weekStatus').classList.toggle('pending', !week.archive);
+        $('settleBtn').textContent = week.archive ? '撤销结算' : '立即结算本周';
+        $('settleBtn').disabled = false;
+        $('settleBtn').classList.toggle('danger', Boolean(week.archive));
+        $('settleBtn').classList.toggle('primary', !week.archive);
+        $('weekNote').textContent = week.archive
+          ? `结算时间：${new Date(week.archive.settledAt).toLocaleString('zh-CN', { hour12: false })} · 存档明细不可修改。`
+          : '页面打开时，周五 18:00 自动保存；如关闭，会在下次打开时补结算。';
+        const rows = [];
+        for (let i = 0; i < 5; i++) {
+          const date = addDays(week.start, i); const key = dateKey(date); const day = week.dates[key];
+          const mealCells = MEALS.map(meal => {
+            const item = day[meal.id] || {};
+            return `<td class="meal-mark ${item.ate ? 'yes' : ''}">${item.ate ? money(item.amount) : '—'}</td>`;
+          }).join('');
+          const dayTotal = MEALS.reduce((sum, meal) => sum + (day[meal.id] && day[meal.id].ate ? Number(day[meal.id].amount || 0) : 0), 0);
+          rows.push(`<tr><td><button type="button" class="day-link" data-open-date="${key}">${DAY_NAMES[i]} ${date.getMonth() + 1}/${date.getDate()}</button></td>${mealCells}<td class="money">${money(dayTotal)}</td></tr>`);
+        }
+        $('weekTableWrap').innerHTML = `<table class="week-table"><thead><tr><th>日期</th><th>早</th><th>中</th><th>晚</th><th style="text-align:right">合计</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
+        $('statTotal').textContent = money(totals.total);
+        $('statBreakfast').textContent = money(totals.breakfast);
+        $('statLunch').textContent = money(totals.lunch);
+        $('statDinner').textContent = money(totals.dinner);
+        $('countBreakfast').textContent = `${totals.breakfastCount} 餐`;
+        $('countLunch').textContent = `${totals.lunchCount} 餐`;
+        $('countDinner').textContent = `${totals.dinnerCount} 餐`;
+        $('statRange').textContent = `${shortDate(week.start)} – ${shortDate(week.end)}`;
+      }
+      function renderAll() {
+        $('todayLine').textContent = `${new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' })} · 当前查看 ${shortDate(fromKey(selectedDate))}`;
+        renderEditor(); renderCalendar(); renderWeek();
+      }
+      function changeSelectedDate(key) {
+        selectedDate = key;
+        const date = fromKey(key); selectedWeek = dateKey(startOfWeek(date));
+        displayedMonth = new Date(date.getFullYear(), date.getMonth(), 1, 12);
+        renderAll();
+      }
+      function saveDay() {
+        const weekKey = dateKey(startOfWeek(fromKey(selectedDate)));
+        if (state.settlements[weekKey]) { notify('该周已结算，无法修改'); return; }
+        const day = blankDay();
+        for (const meal of MEALS) {
+          const checked = $(`mealList`).querySelector(`[data-meal="${meal.id}"]`).checked;
+          const raw = $(`mealList`).querySelector(`[data-amount="${meal.id}"]`).value;
+          const amount = raw === '' ? 0 : Number(raw);
+          if (!Number.isFinite(amount) || amount < 0) { notify('餐费请填写不小于 0 的数字'); return; }
+          day[meal.id] = { ate: checked, amount: checked ? amount : 0 };
+        }
+        day.memo = $('dayMemo').value.trim();
+        if (hasData(day)) state.records[selectedDate] = day; else delete state.records[selectedDate];
+        persist(); renderAll(); notify('当天记录已保存');
+      }
+      function clearDay() {
+        const weekKey = dateKey(startOfWeek(fromKey(selectedDate)));
+        if (state.settlements[weekKey]) { notify('该周已结算，无法修改'); return; }
+        delete state.records[selectedDate]; persist(); renderAll(); notify('当天记录已清空');
+      }
+      async function exportData() {
+        const filename = `单位餐费账本-${dateKey(new Date())}.json`;
+        const contents = JSON.stringify(state, null, 2);
+        const file = new File([contents], filename, { type: 'application/json' });
+        if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+          try {
+            await navigator.share({ title: '单位餐费账本备份', files: [file] });
+            notify('请在分享菜单中选择“存储到文件”完成备份');
+          } catch (error) {
+            if (error.name !== 'AbortError') notify('备份分享失败，请稍后重试');
+          }
+          return;
+        }
+        const blob = new Blob([contents], { type: 'application/json' });
+        const url = URL.createObjectURL(blob); const a = document.createElement('a');
+        a.href = url; a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+        notify('备份文件已导出');
+      }
+      function importData(file) {
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const candidate = JSON.parse(reader.result);
+            if (!candidate || !candidate.records || !candidate.settlements || !candidate.createdAt) throw new Error('invalid');
+            state = candidate; persist(); settleDueWeeks(); renderAll(); notify('备份已导入');
+          } catch (_) { notify('文件格式不正确，未能导入'); }
+          $('importFile').value = '';
+        };
+        reader.readAsText(file);
+      }
+
+      $('saveDayBtn').addEventListener('click', saveDay);
+      $('clearDayBtn').addEventListener('click', clearDay);
+      $('recordDate').addEventListener('change', e => { if (e.target.value) changeSelectedDate(e.target.value); });
+      $('calendar').addEventListener('click', e => { const button = e.target.closest('[data-date]'); if (button) changeSelectedDate(button.dataset.date); });
+      $('weekTableWrap').addEventListener('click', e => { const button = e.target.closest('[data-open-date]'); if (button) changeSelectedDate(button.dataset.openDate); });
+      $('prevMonth').addEventListener('click', () => { displayedMonth = new Date(displayedMonth.getFullYear(), displayedMonth.getMonth() - 1, 1, 12); renderCalendar(); });
+      $('nextMonth').addEventListener('click', () => { displayedMonth = new Date(displayedMonth.getFullYear(), displayedMonth.getMonth() + 1, 1, 12); renderCalendar(); });
+      $('prevWeek').addEventListener('click', () => { selectedWeek = dateKey(addDays(fromKey(selectedWeek), -7)); selectedDate = selectedWeek; displayedMonth = new Date(fromKey(selectedWeek).getFullYear(), fromKey(selectedWeek).getMonth(), 1, 12); renderAll(); });
+      $('nextWeek').addEventListener('click', () => { selectedWeek = dateKey(addDays(fromKey(selectedWeek), 7)); selectedDate = selectedWeek; displayedMonth = new Date(fromKey(selectedWeek).getFullYear(), fromKey(selectedWeek).getMonth(), 1, 12); renderAll(); });
+      $('settleBtn').addEventListener('click', () => {
+        if (state.settlements[selectedWeek]) {
+          if (!confirm('撤销这一周的结算吗？原始明细会恢复可编辑，之后可以重新结算。')) return;
+          delete state.settlements[selectedWeek]; persist(); renderAll(); notify('已撤销结算，明细可重新编辑'); return;
+        }
+        const start = fromKey(selectedWeek); const deadline = addDays(start, 4); deadline.setHours(18, 0, 0, 0);
+        if (deadline > new Date()) { if (!confirm('现在提前结算这一周吗？结算后，这周的明细会锁定存档。')) return; }
+        const didSettle = settleWeek(selectedWeek);
+        if (didSettle) { renderAll(); notify('本周明细与总账已结算存档'); }
+      });
+      $('exportBtn').addEventListener('click', exportData);
+      $('importBtn').addEventListener('click', () => $('importFile').click());
+      $('importFile').addEventListener('change', e => importData(e.target.files[0]));
+
+      renderAll();
+      restoreFromLocalBackup().then(restored => {
+        const autoSettled = settleDueWeeks();
+        if (restored) {
+          renderAll(); notify('已从本机备用副本恢复记录');
+        } else if (autoSettled) { renderAll(); notify('已自动补结算到期工作周'); }
+      });
+      if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+      setInterval(() => {
+        const changed = settleDueWeeks();
+        if (changed) { renderAll(); notify('周五结算完成，本周账单已存档'); }
+      }, 15000);
+      window.addEventListener('focus', () => { if (settleDueWeeks()) { renderAll(); notify('已自动补结算到期工作周'); } });
+      if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+        window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+      }
+    })();
+  </script>
+</body>
+</html>
+
