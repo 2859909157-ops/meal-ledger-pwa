@@ -165,7 +165,7 @@
     </section>
 
     <section class="stats" aria-label="本周统计">
-      <div class="stat"><div class="stat-label">本周餐费</div><div class="stat-value" id="statTotal">¥0.00</div><div class="stat-foot" id="statRange">周六至周五</div></div>
+      <div class="stat"><div class="stat-label" id="statTotalLabel">本周餐费</div><div class="stat-value" id="statTotal">¥0.00</div><div class="stat-foot" id="statRange">周六至周五</div></div>
       <div class="stat"><div class="stat-label">早餐</div><div class="stat-value" id="statBreakfast">¥0.00</div><div class="stat-foot" id="countBreakfast">0 餐</div></div>
       <div class="stat"><div class="stat-label">午餐</div><div class="stat-value" id="statLunch">¥0.00</div><div class="stat-foot" id="countLunch">0 餐</div></div>
       <div class="stat"><div class="stat-label">晚餐</div><div class="stat-value" id="statDinner">¥0.00</div><div class="stat-foot" id="countDinner">0 餐</div></div>
@@ -201,7 +201,7 @@
           <div class="week-nav"><button class="icon-button" id="prevWeek" type="button" aria-label="上一周">‹</button><div class="week-range" id="weekRange"></div><button class="icon-button" id="nextWeek" type="button" aria-label="下一周">›</button></div>
         </div>
         <div class="week-meta">
-          <div><div class="week-total-label">本周合计</div><div class="week-total" id="weekTotal">¥0.00</div></div>
+          <div><div class="week-total-label" id="weekTotalLabel">本周合计</div><div class="week-total" id="weekTotal">¥0.00</div></div>
           <span class="status pending" id="weekStatus">尚未结算</span>
         </div>
         <div id="weekTableWrap"></div>
@@ -231,16 +231,74 @@
       const addDays = (date, days) => { const d = new Date(date); d.setDate(d.getDate() + days); return d; };
       const weekEnd = start => addDays(start, 6);
       const money = value => `¥${Number(value || 0).toFixed(2)}`;
+      const toCents = value => Math.round(Number(value || 0) * 100);
+      const fromCents = cents => cents / 100;
       const shortDate = date => `${date.getMonth() + 1}月${date.getDate()}日`;
       const clone = value => JSON.parse(JSON.stringify(value));
 
       function blankDay() {
         return { breakfast: { ate: false, amount: 0 }, lunch: { ate: false, amount: 0 }, dinner: { ate: false, amount: 0 }, memo: '' };
       }
+      const isPlainObject = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+      function isDateKey(key) {
+        if (typeof key !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(key)) return false;
+        return dateKey(fromKey(key)) === key;
+      }
+      function normalizeDay(day) {
+        if (!isPlainObject(day)) throw new Error('invalid day record');
+        const normalized = blankDay();
+        for (const meal of MEALS) {
+          const item = day[meal.id];
+          if (item === undefined) continue;
+          if (!isPlainObject(item) || typeof item.ate !== 'boolean') throw new Error('invalid meal record');
+          const amount = Number(item.amount || 0);
+          if (!Number.isFinite(amount) || amount < 0) throw new Error('invalid meal amount');
+          normalized[meal.id] = { ate: item.ate, amount: item.ate ? fromCents(toCents(amount)) : 0 };
+        }
+        if (day.memo !== undefined && typeof day.memo !== 'string') throw new Error('invalid memo');
+        normalized.memo = (day.memo || '').slice(0, 300);
+        return normalized;
+      }
+      function normalizeState(candidate) {
+        if (!isPlainObject(candidate) || !isDateKey(candidate.createdAt)) throw new Error('invalid backup');
+        if (!isPlainObject(candidate.records) || !isPlainObject(candidate.settlements)) throw new Error('invalid backup');
+        const records = {};
+        for (const [key, day] of Object.entries(candidate.records)) {
+          if (!isDateKey(key)) throw new Error('invalid record date');
+          records[key] = normalizeDay(day);
+        }
+        const settlements = {};
+        for (const [key, archive] of Object.entries(candidate.settlements)) {
+          if (!isDateKey(key) || !isPlainObject(archive) || !isPlainObject(archive.dates)) throw new Error('invalid settlement');
+          const start = fromKey(key);
+          const dates = {};
+          for (let i = 0; i < 7; i++) {
+            const date = dateKey(addDays(start, i));
+            dates[date] = normalizeDay(archive.dates[date] || blankDay());
+          }
+          const settledAt = typeof archive.settledAt === 'string' && !Number.isNaN(Date.parse(archive.settledAt))
+            ? archive.settledAt : new Date().toISOString();
+          settlements[key] = {
+            weekStart: key,
+            weekEnd: dateKey(weekEnd(start)),
+            settledAt,
+            dueAt: `${dateKey(weekEnd(start))}T18:00`,
+            dates,
+            totals: summarize({ dates })
+          };
+        }
+        return {
+          version: 1,
+          createdAt: candidate.createdAt,
+          records,
+          settlements,
+          localSavedAt: Number(candidate.localSavedAt) || 0
+        };
+      }
       function loadState() {
         try {
           const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY));
-          if (parsed && parsed.records && parsed.settlements && parsed.createdAt) return parsed;
+          if (parsed) return normalizeState(parsed);
         } catch (_) { /* Start with a clean ledger if browser data is unreadable. */ }
         return { version: 1, createdAt: dateKey(startOfWeek(new Date())), records: {}, settlements: {} };
       }
@@ -269,14 +327,20 @@
       function persist() {
         state.localSavedAt = Date.now();
         const snapshot = clone(state);
-        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot)); } catch (_) { /* Keep trying the second local copy. */ }
+        let localOk = true;
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot)); } catch (_) { localOk = false; }
         openBackupDb().then(db => new Promise((resolve, reject) => {
           const transaction = db.transaction('snapshots', 'readwrite');
           transaction.objectStore('snapshots').put({ id: 'latest', savedAt: snapshot.localSavedAt, state: snapshot });
           transaction.oncomplete = resolve;
           transaction.onerror = () => reject(transaction.error);
           transaction.onabort = () => reject(transaction.error || new Error('Local backup aborted'));
-        })).catch(() => {});
+        })).catch(() => {
+          notify(localOk
+            ? '记录已保存，但本机备用副本保存失败，建议导出备份'
+            : '保存失败：本机存储不可用，请立即导出备份');
+        });
+        return localOk;
       }
       async function restoreFromLocalBackup() {
         try {
@@ -288,7 +352,7 @@
             request.onerror = () => reject(request.error);
           });
           if (saved && saved.state && Number(saved.savedAt) > Number(state.localSavedAt || 0)) {
-            state = saved.state;
+            state = normalizeState(saved.state);
             migrateLegacyWeekArchives();
             try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) { /* IndexedDB remains available. */ }
             return true;
@@ -311,19 +375,22 @@
         return { start, end: weekEnd(start), dates, archive };
       }
       function summarize(week) {
+        const cents = { breakfast: 0, lunch: 0, dinner: 0, total: 0 };
         const result = { breakfast: 0, lunch: 0, dinner: 0, breakfastCount: 0, lunchCount: 0, dinnerCount: 0, total: 0, meals: 0 };
         for (const day of Object.values(week.dates)) {
           for (const meal of MEALS) {
             const item = day[meal.id] || {};
             if (item.ate) {
-              const amount = Math.max(0, Number(item.amount) || 0);
-              result[meal.id] += amount;
+              const amountCents = Math.max(0, toCents(item.amount));
+              cents[meal.id] += amountCents;
+              cents.total += amountCents;
               result[`${meal.id}Count`]++;
-              result.total += amount;
               result.meals++;
             }
           }
         }
+        for (const meal of MEALS) result[meal.id] = fromCents(cents[meal.id]);
+        result.total = fromCents(cents.total);
         return result;
       }
       function migrateLegacyWeekArchives() {
@@ -388,7 +455,6 @@
         clearTimeout(toastTimer); toastTimer = setTimeout(() => toast.classList.remove('show'), 2300);
       }
       function hasData(day) { return Boolean(day.memo || MEALS.some(m => day[m.id] && day[m.id].ate)); }
-      function escapeHTML(value) { return String(value).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])); }
 
       function renderEditor() {
         $('recordDate').value = selectedDate;
@@ -431,6 +497,9 @@
         const week = getWeek(selectedWeek);
         const totals = week.archive && week.archive.totals ? week.archive.totals : summarize(week);
         $('weekRange').textContent = formatRange(week.start, week.end);
+        const isCurrentWeek = selectedWeek === dateKey(startOfWeek(new Date()));
+        $('statTotalLabel').textContent = isCurrentWeek ? '本周餐费' : '该周餐费';
+        $('weekTotalLabel').textContent = isCurrentWeek ? '本周合计' : '该周合计';
         $('weekTotal').textContent = money(totals.total);
         $('weekStatus').textContent = week.archive ? '已结算存档' : '尚未结算';
         $('weekStatus').classList.toggle('pending', !week.archive);
@@ -448,7 +517,7 @@
             const item = day[meal.id] || {};
             return `<td class="meal-mark ${item.ate ? 'yes' : ''}">${item.ate ? money(item.amount) : '—'}</td>`;
           }).join('');
-          const dayTotal = MEALS.reduce((sum, meal) => sum + (day[meal.id] && day[meal.id].ate ? Number(day[meal.id].amount || 0) : 0), 0);
+          const dayTotal = fromCents(MEALS.reduce((sum, meal) => sum + (day[meal.id] && day[meal.id].ate ? Math.max(0, toCents(day[meal.id].amount)) : 0), 0));
           rows.push(`<tr><td><button type="button" class="day-link" data-open-date="${key}">${PERIOD_DAY_NAMES[i]} ${date.getMonth() + 1}/${date.getDate()}</button></td>${mealCells}<td class="money">${money(dayTotal)}</td></tr>`);
         }
         $('weekTableWrap').innerHTML = `<table class="week-table"><thead><tr><th>日期</th><th>早</th><th>中</th><th>晚</th><th style="text-align:right">合计</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
@@ -478,18 +547,21 @@
         for (const meal of MEALS) {
           const checked = $(`mealList`).querySelector(`[data-meal="${meal.id}"]`).checked;
           const raw = $(`mealList`).querySelector(`[data-amount="${meal.id}"]`).value;
+          if (raw.trim() !== '' && !/^\d+(\.\d{1,2})?$/.test(raw.trim())) { notify('餐费请填写不小于 0、最多两位小数的数字'); return; }
           const amount = raw === '' ? 0 : Number(raw);
-          if (!Number.isFinite(amount) || amount < 0) { notify('餐费请填写不小于 0 的数字'); return; }
-          day[meal.id] = { ate: checked, amount: checked ? amount : 0 };
+          day[meal.id] = { ate: checked, amount: checked ? fromCents(toCents(amount)) : 0 };
         }
         day.memo = $('dayMemo').value.trim();
         if (hasData(day)) state.records[selectedDate] = day; else delete state.records[selectedDate];
-        persist(); renderAll(); notify('当天记录已保存');
+        const saved = persist(); renderAll();
+        notify(saved ? '当天记录已保存' : '本地存储保存失败，正在尝试备用副本，请导出备份确认');
       }
       function clearDay() {
         const weekKey = dateKey(startOfWeek(fromKey(selectedDate)));
         if (state.settlements[weekKey]) { notify('该周已结算，无法修改'); return; }
-        delete state.records[selectedDate]; persist(); renderAll(); notify('当天记录已清空');
+        delete state.records[selectedDate];
+        const saved = persist(); renderAll();
+        notify(saved ? '当天记录已清空' : '本地存储保存失败，正在尝试备用副本，请导出备份确认');
       }
       async function exportData() {
         const filename = `单位餐费账本-${dateKey(new Date())}.json`;
@@ -514,9 +586,16 @@
         const reader = new FileReader();
         reader.onload = () => {
           try {
-            const candidate = JSON.parse(reader.result);
-            if (!candidate || !candidate.records || !candidate.settlements || !candidate.createdAt) throw new Error('invalid');
-            state = candidate; migrateLegacyWeekArchives(); persist(); settleDueWeeks(); renderAll(); notify('备份已导入');
+            const candidate = normalizeState(JSON.parse(reader.result));
+            const recordCount = Object.keys(candidate.records).length;
+            const settlementCount = Object.keys(candidate.settlements).length;
+            if (!confirm(`导入这份备份吗？其中有 ${recordCount} 天记录、${settlementCount} 周已结算账单。导入会覆盖当前账本，当前账本会先留一份本机快照。`)) {
+              $('importFile').value = ''; return;
+            }
+            try { localStorage.setItem(`${STORAGE_KEY}-pre-import`, JSON.stringify(state)); } catch (_) { /* Import can still proceed. */ }
+            state = candidate; migrateLegacyWeekArchives();
+            const saved = persist(); settleDueWeeks(); renderAll();
+            notify(saved ? '备份已导入' : '备份已导入，但本地存储保存失败，请立即导出备份');
           } catch (_) { notify('文件格式不正确，未能导入'); }
           $('importFile').value = '';
         };
